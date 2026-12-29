@@ -1,0 +1,36 @@
+[project]
+name = "sbc-slowcontrol"
+version = "2.2.0"
+description = "Slow control system for the Scintillating Bubble Chamber dark matter experiment"
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = [
+    "mysql-connector-python",
+    "pymodbus==2.5.3",
+    "PyMySQL",
+    "slack_sdk",
+    "sshtunnel",
+    "paramiko<4",
+]
+
+[project.optional-dependencies]
+gui = ["PySide2", "pandas"]
+test = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["slowcontrol"]
+
+[tool.setuptools.package-data]
+slowcontrol = ["images/*"]
+
+[tool.black]
+line-length = 100
+target-version = ["py38"]
+skip-magic-trailing-comma = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
