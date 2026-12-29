@@ -10,8 +10,7 @@ import copy
 import os
 import pickle
 import pandas as pd
-from slowcontrol import config
-from slowcontrol import instruments as sec
+import SBC_env as sec
 
 FONT = 'font-family: "Calibri"; font-size: 8px;'
 LAG_FONT = 'font-family: "Calibri"; font-size: 10px;'
@@ -3468,7 +3467,7 @@ class Loadfile(QtWidgets.QWidget):
     def LoadPath(self):
         # set default path to read
         # based on linux
-        defaultpath = str(config.ALARM_CONFIG_PATH.parent)
+        defaultpath = os.path.expanduser("~/.config/sbcconfig/")
         filterset = "*.pkl;;*.*"
         name = QtWidgets.QFileDialog.getOpenFileName(
             self, "Open File", dir=defaultpath, filter=filterset
@@ -3543,7 +3542,7 @@ class Loadfile(QtWidgets.QWidget):
     def LoadcsvPath(self):
         # set default path to read
         # based on linux
-        defaultpath = str(config.ALARM_CONFIG_PATH.parent)
+        defaultpath = os.path.expanduser("~/.config/sbcconfig/")
         filterset = "*.csv;;*.*"
         name = QtWidgets.QFileDialog.getOpenFileName(
             self, "Open File", dir=defaultpath, filter=filterset
@@ -3669,7 +3668,7 @@ class CustomSave(QtWidgets.QWidget):
     def LoadPath(self):
         # set default path to save
         # based on linux
-        defaultpath = str(config.ALARM_CONFIG_PATH.parent)
+        defaultpath = os.path.expanduser("~/.config/sbcconfig/")
         filterset = "*.csv;;"
         name = QtWidgets.QFileDialog.getSaveFileName(
             self, "Save File", dir=defaultpath, filter=filterset

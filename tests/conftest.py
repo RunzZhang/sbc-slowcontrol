@@ -1,9 +1,10 @@
 """Simulated Modbus devices, so the tests run without any hardware."""
 
-import pytest
+import threading
 
-from slowcontrol import alarm_config, config, plc
-from slowcontrol.shared import SharedState
+import pytest
+import SBC_alarm_autoload
+import SBC_background
 
 
 class FakeResponse:
@@ -15,21 +16,20 @@ class FakeResponse:
 
 
 class FakeModbusClient:
-    """In-memory device. Registers that were never written read as zero."""
+    """Registers that were never written read as zero."""
 
     def __init__(self, host, port):
         self.registers = {}
         self.writes = []
-        self.is_open = True
 
     def connect(self):
-        return self.is_open
+        return True
 
     def close(self):
-        self.is_open = False
+        pass
 
     def is_socket_open(self):
-        return self.is_open
+        return True
 
     def read_holding_registers(self, address, count, unit):
         return FakeResponse([self.registers.get(address + i, 0) for i in range(count)])
@@ -40,14 +40,26 @@ class FakeModbusClient:
 
 
 @pytest.fixture
-def state():
-    return SharedState()
+def plc(monkeypatch, tmp_path):
+    """UpdatePLC connected to simulated devices, with the default alarm limits."""
+    original_init = SBC_alarm_autoload.Alarm_Setting.__init__
 
+    def init(self):
+        original_init(self)
+        self.fulladdress = str(tmp_path / "alarms.csv")
 
-@pytest.fixture
-def fake_hardware(monkeypatch, tmp_path):
-    """Replace the Modbus devices and use a temporary alarm configuration."""
-    monkeypatch.setattr(plc, "ModbusTcpClient", FakeModbusClient)
-    monkeypatch.setattr(plc.time, "sleep", lambda seconds: None)
-    monkeypatch.setattr(config, "ALARM_CONFIG_PATH", tmp_path / "alarms.csv")
-    alarm_config.write_defaults()
+    monkeypatch.setattr(SBC_alarm_autoload.Alarm_Setting, "__init__", init)
+    monkeypatch.setattr(SBC_background, "ModbusTcpClient", FakeModbusClient)
+    monkeypatch.setattr(SBC_background.time, "sleep", lambda seconds: None)
+    SBC_alarm_autoload.Alarm_Setting().write()
+
+    return SBC_background.UpdatePLC(
+        plc_data={},
+        plc_lock=threading.Lock(),
+        command_data={},
+        command_lock=threading.Lock(),
+        alarm_stack={},
+        alarm_lock=threading.Lock(),
+        global_time={},
+        timelock=threading.Lock(),
+    )

@@ -1,52 +1,27 @@
 """Operator GUI: main window and the client that talks to the daemon.
 
-Usage: python -m slowcontrol.gui
+Usage: python SBC_GUI.py
 """
 
 import copy
 import datetime
 import os
+import pickle
 import platform
 import signal
 import socket
+import struct
 import sys
 import threading
+import time
 import traceback
 
 
 from PySide2 import QtWidgets, QtCore, QtGui
 
 
-from slowcontrol.gui_widgets import (
-    AlarmButton,
-    AlarmWin,
-    ColoredStatus,
-    CustomSave,
-    Flag,
-    FunctionButton,
-    INTLCKButton,
-    Indicator,
-    Indicator_ds,
-    Loadfile,
-    PnID_Alone,
-    ProcedureWidget,
-    ProcedureWidget_PC,
-    Pump_image,
-    SingleButton,
-    State,
-    TextButton,
-    ThermosyphonWindow,
-    Valve_image,
-    Indicator_v2,
-    INTLCK_Win_v2,
-    LOOP2PT_v2,
-    LOOPPID_v2,
-    LOOPPID_v3,
-    ProcedureTS_v2,
-    Valve_v2,
-)
-from slowcontrol import config, messages
-from slowcontrol import instruments as env
+from SBC_GUI_Widgets import *
+import SBC_env as env
 
 VERSION = "v2.1.3"
 
@@ -11751,46 +11726,93 @@ class MainWindow(QtWidgets.QMainWindow):
 
 
 class UpdateClient(QtCore.QThread):
-    """Exchange data and commands with the daemon.
-
-    If the daemon is not running, keep trying until it is.
-    """
-
     client_data_transport = QtCore.Signal(object)
-    RETRY_DELAY = 2  # seconds
-    TIMEOUT = 10  # seconds
 
     def __init__(self, commands, command_lock):
         super().__init__()
+
+        self.host = "127.0.0.1"
+        self.port = 6666
+        self.Running = False
+        self.period = 1
         self.commands = commands
         self.command_lock = command_lock
-        self.stop_event = threading.Event()
 
+        print("client is connecting to the socket server")
+
+        self.receive_dic = copy.deepcopy(env.DIC_PACK)
+        self.commands_package = pickle.dumps({})
+
+    @QtCore.Slot()
     def run(self):
-        while not self.stop_event.is_set():
+        self.Running = True
+
+        while self.Running:
             try:
-                self.exchange()
-            except OSError as error:
-                print(f"No connection to the daemon ({error}). Retrying...")
-                self.stop_event.wait(self.RETRY_DELAY)
+                # a closed socket cannot be used again, so create a new one each time
+                self.client_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                self.client_socket.connect((self.host, self.port))
 
-    def exchange(self):
-        """Send commands and receive data until the connection is lost."""
-        address = (config.GUI_SERVER_HOST, config.GUI_SERVER_PORT)
-        with socket.create_connection(address, timeout=self.TIMEOUT) as connection:
-            # Drop buttons pressed while disconnected, so that no valve or
-            # heater moves unexpectedly when the daemon comes back
-            with self.command_lock:
-                self.commands.clear()
-            while not self.stop_event.is_set():
+                # Set a timeout for socket operations to 10 seconds
+                self.client_socket.settimeout(10)
+                # drop the buttons pressed while disconnected
                 with self.command_lock:
-                    request = messages.encode(self.commands)
                     self.commands.clear()
-                connection.sendall(request)
-                self.client_data_transport.emit(messages.receive(connection))
+                while self.Running:
+                    # send commands
+                    self.send_commands()
+                    print("client commands sent")
+                    received_data = self.receive_packed_data()
 
+                    # Deserialize pickle data to a dictionary
+                    data_dict = pickle.loads(received_data)
+                    self.update_data(data_dict)
+
+            except (OSError, struct.error) as e:
+                print("No connection to the background program. Trying again...", e)
+                self.client_socket.close()
+                time.sleep(2)
+
+    @QtCore.Slot()
     def stop(self):
-        self.stop_event.set()
+        self.Running = False
+
+    def update_data(self, message):
+        # message mush be a dictionary
+        self.receive_dic = message
+        self.client_data_transport.emit(self.receive_dic)
+
+    def receive_packed_data(self):
+        data_length_bytes = self.client_socket.recv(4)
+        data_length = struct.unpack("!I", data_length_bytes)[0]
+
+        # Receive the serialized data in chunks
+        received_data = b""
+        while len(received_data) < data_length:
+            chunk = self.client_socket.recv(min(1024, data_length - len(received_data)))
+            if not chunk:
+                break
+            received_data += chunk
+        return received_data
+
+    def pack_data(self, conn):
+        data_transfer = pickle.dumps(self.commands)
+
+        # Send JSON data to the client
+        conn.sendall(len(data_transfer).to_bytes(4, byteorder="big"))
+
+        # Send the serialized data in chunks
+        for i in range(0, len(data_transfer), 1024):
+            chunk = data_transfer[i : i + 1024]
+            conn.sendall(chunk)
+
+    def send_commands(self):
+        # claim that whether MAN_SET is True or false
+        print("Commands are here", self.commands, datetime.datetime.now())
+        self.pack_data(self.client_socket)
+        with self.command_lock:
+            self.commands.clear()
+        print("finished sending commands")
 
 
 # Code entry point

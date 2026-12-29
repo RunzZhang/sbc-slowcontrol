@@ -13,12 +13,13 @@ Digital inputs and boolean parameters are stored as [address, bit].
 
 To add an instrument, add it to every table of its category. For a new
 category, create the tables, add them to `DIC_PACK`, then handle the category in
-`plc.py`, `database_worker.py` and the GUI.
+`SBC_background.py` and the GUI.
 """
 
 import json
+import os
 
-from slowcontrol import config
+ADDRESS_FILE = os.environ.get("SBC_ADDRESS_FILE", "")
 
 TT_FP_ADDRESS = {
     "TT2420": 60000,
@@ -2380,5 +2381,7 @@ def load_addresses(path):
             table[name] = tuple(address) if isinstance(address, list) else address
 
 
-if config.ADDRESS_FILE:
-    load_addresses(config.ADDRESS_FILE)
+if ADDRESS_FILE:
+    load_addresses(ADDRESS_FILE)
+
+KNOWN_ADDRESSES = {address for table in ADDRESS_TABLES.values() for address in table.values()}

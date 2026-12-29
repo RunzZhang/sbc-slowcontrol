@@ -6,6 +6,8 @@ readme = "README.md"
 requires-python = ">=3.8"
 dependencies = [
     "mysql-connector-python",
+    "numpy",
+    "pandas",
     "pymodbus==2.5.3",
     "PyMySQL",
     "slack_sdk",
@@ -14,18 +16,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-gui = ["PySide2", "pandas"]
+gui = ["PySide2"]
 test = ["pytest"]
 
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
+# The programs are run directly, so there is no package to install
 [tool.setuptools]
-packages = ["slowcontrol"]
-
-[tool.setuptools.package-data]
-slowcontrol = ["images/*"]
+py-modules = []
 
 [tool.black]
 line-length = 100
@@ -33,4 +33,4 @@ target-version = ["py38"]
 skip-magic-trailing-comma = true
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
+pythonpath = ["slowcontrol"]
